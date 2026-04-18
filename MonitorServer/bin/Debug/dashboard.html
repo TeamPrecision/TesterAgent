@@ -1,0 +1,279 @@
+<!-- dashboard.html  วางไว้ข้างๆ MonitorServer.exe -->
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>Tester Monitor Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', sans-serif; background:#1a1a2e; color:#eee; margin:0; padding:0; }
+
+  /* ── Sticky top bar ── */
+  .top-bar {
+    position: sticky; top: 0; z-index: 100;
+    background: #0f0f23;
+    border-bottom: 1px solid #2a2a4a;
+    padding: 10px 20px 12px;
+  }
+  h1 { color:#00d4ff; text-align:center; margin:0 0 8px; font-size:1.25em; }
+
+  .summary-bar { display:flex; gap:24px; justify-content:center; margin-bottom:10px; }
+  .summary-item { text-align:center; cursor:pointer; }
+  .summary-item:hover .summary-num { opacity:0.75; }
+  .summary-num  { font-size:1.8em; font-weight:bold; line-height:1; }
+  .summary-label { font-size:0.72em; color:#aaa; margin-top:2px; }
+
+  .controls { display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; }
+  .filter-btn {
+    padding:3px 14px; border-radius:16px; border:1px solid #444;
+    background:transparent; color:#aaa; cursor:pointer; font-size:0.82em;
+    transition:all 0.15s;
+  }
+  .filter-btn:hover { border-color:#00d4ff; color:#00d4ff; }
+  .filter-btn.active        { background:#00d4ff; color:#000; border-color:#00d4ff; font-weight:bold; }
+  .filter-btn.active.f-on   { background:#2ed573; border-color:#2ed573; }
+  .filter-btn.active.f-off  { background:#ff4757; border-color:#ff4757; color:#fff; }
+  .filter-btn.active.f-warn { background:#ffa502; border-color:#ffa502; color:#000; }
+
+  .search-box {
+    padding:3px 12px; border-radius:16px; border:1px solid #444;
+    background:#1a1a2e; color:#eee; font-size:0.82em; width:200px; outline:none;
+  }
+  .search-box:focus { border-color:#00d4ff; }
+  .search-box::placeholder { color:#555; }
+
+  /* ── Grid ── */
+  .grid-wrap { padding:14px 20px; }
+  #count-label { font-size:0.78em; color:#666; text-align:center; margin-bottom:10px; min-height:1em; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px,1fr)); gap:14px; }
+
+  /* ── Cards ── */
+  .card { background:#16213e; border-radius:10px; padding:14px; border-left:4px solid #00d4ff; }
+  .card.offline { border-left-color:#ff4757; opacity:0.72; }
+  .card.warning { border-left-color:#ffa502; }
+
+  .card-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .machine-name { font-size:1.05em; font-weight:bold; }
+  .badge { padding:2px 10px; border-radius:20px; font-size:0.78em; }
+  .badge.online  { background:#2ed573; color:#000; }
+  .badge.offline { background:#ff4757; color:#fff; }
+
+  .timestamp { font-size:0.67em; color:#777; margin-bottom:8px; }
+
+  .com-row { font-size:0.82em; margin-bottom:4px; }
+  .com-port { color:#00d4ff; font-weight:bold; margin-right:8px; }
+  .com-none { color:#555; }
+
+  /* Collapsible sections */
+  details { margin-top:6px; }
+  details summary {
+    color:#888; font-size:0.72em; text-transform:uppercase;
+    cursor:pointer; user-select:none;
+    display:flex; align-items:center; gap:5px; list-style:none;
+  }
+  details summary::-webkit-details-marker { display:none; }
+  details summary::before { content:'▶'; font-size:0.65em; transition:transform 0.15s; }
+  details[open] summary::before { transform:rotate(90deg); }
+
+  .device-list { font-size:0.8em; line-height:1.8; margin-top:4px; padding-left:4px; }
+  .device-ok    { color:#2ed573; }
+  .device-error { color:#ff4757; }
+
+  .event-list { font-size:0.76em; margin-top:4px; }
+  .event-item { padding:3px 6px; margin:2px 0; border-radius:4px; }
+  .event-warn { background:#3d2f00; border-left:3px solid #ffa502; }
+  .event-err  { background:#3d0000; border-left:3px solid #ff4757; }
+  .empty-msg  { color:#555; font-size:0.85em; }
+
+  .refresh-btn {
+    padding:3px 14px; border-radius:16px; font-size:0.82em; cursor:pointer;
+    border:1px solid #2ed573; background:transparent; color:#2ed573; transition:all 0.15s;
+  }
+  .refresh-btn.paused { border-color:#ff4757; color:#ff4757; }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <h1>🖥️ Tester Monitor Dashboard</h1>
+
+  <div class="summary-bar">
+    <div class="summary-item" onclick="setFilter('all')">
+      <div class="summary-num" id="total" style="color:#00d4ff">-</div>
+      <div class="summary-label">Total</div>
+    </div>
+    <div class="summary-item" onclick="setFilter('online')">
+      <div class="summary-num" id="online" style="color:#2ed573">-</div>
+      <div class="summary-label">Online</div>
+    </div>
+    <div class="summary-item" onclick="setFilter('offline')">
+      <div class="summary-num" id="offline" style="color:#ff4757">-</div>
+      <div class="summary-label">Offline</div>
+    </div>
+    <div class="summary-item" onclick="setFilter('warn')">
+      <div class="summary-num" id="warnings" style="color:#ffa502">-</div>
+      <div class="summary-label">Warnings</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="filter-btn active"  id="btn-all"    onclick="setFilter('all')">ทั้งหมด</button>
+    <button class="filter-btn f-on"    id="btn-online"  onclick="setFilter('online')">Online</button>
+    <button class="filter-btn f-off"   id="btn-offline" onclick="setFilter('offline')">Offline</button>
+    <button class="filter-btn f-warn"  id="btn-warn"    onclick="setFilter('warn')">⚠️ Warnings</button>
+    <input class="search-box" id="search" type="text" placeholder="🔍 ค้นหาชื่อเครื่อง..." oninput="renderGrid()">
+    <button class="refresh-btn" id="btn-refresh" onclick="toggleRefresh()">⟳ Auto ON</button>
+  </div>
+</div>
+
+<div class="grid-wrap">
+  <div id="count-label"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const OFFLINE_THRESHOLD = 30;
+let currentFilter = 'all';
+let allMachines = [];
+
+function setFilter(f) {
+  currentFilter = f;
+  ['all','online','offline','warn'].forEach(k => {
+    document.getElementById('btn-' + k).classList.toggle('active', k === f);
+  });
+  renderGrid();
+}
+
+function renderGrid() {
+  const search = document.getElementById('search').value.toLowerCase();
+  const now = Date.now();
+
+  const visible = allMachines.filter(m => {
+    if (search && !m.machineName.toLowerCase().includes(search)) return false;
+    const online  = (now - new Date(m.timestamp)) / 1000 < OFFLINE_THRESHOLD;
+    const hasWarn = (m.recentEvents || []).some(e => e.level === 'Warning' || e.level === 'Error');
+    if (currentFilter === 'online'  && !online)  return false;
+    if (currentFilter === 'offline' && online)   return false;
+    if (currentFilter === 'warn'    && !hasWarn) return false;
+    return true;
+  });
+
+  let html = '';
+  visible.forEach(m => {
+    const secAgo   = (now - new Date(m.timestamp)) / 1000;
+    const isOnline = secAgo < OFFLINE_THRESHOLD;
+    const hasWarn  = (m.recentEvents || []).some(e => e.level === 'Warning' || e.level === 'Error');
+    const cardClass = !isOnline ? 'card offline' : hasWarn ? 'card warning' : 'card';
+
+    const comHtml = (m.comPorts || []).length
+      ? m.comPorts.map(p => `<span class="com-port">${p}</span>`).join('')
+      : '<span class="com-none">No COM</span>';
+
+    const usbHtml = (m.usbDevices || []).map(d => {
+      const isErr = d.includes('[Error]') || d.includes('[Unknown]');
+      return `<div class="${isErr ? 'device-error' : 'device-ok'}">● ${d}</div>`;
+    }).join('') || '<div class="empty-msg">No USB devices</div>';
+
+    const evHtml = (m.recentEvents || []).slice(0, 5).map(e => {
+      const cls = e.level === 'Error' ? 'event-err' : 'event-warn';
+      const t = new Date(e.time).toLocaleTimeString('th-TH');
+      return `<div class="event-item ${cls}">
+        <span style="color:#aaa">[${t}]</span>
+        <strong>${e.source}</strong>: ${e.message}
+      </div>`;
+    }).join('') || '<div class="device-ok" style="font-size:0.85em">✓ No warnings</div>';
+
+    const usbCount = (m.usbDevices || []).length;
+    const evCount  = (m.recentEvents || []).length;
+    const timeStr  = new Date(m.timestamp).toLocaleTimeString('th-TH');
+
+    html += `
+    <div class="${cardClass}">
+      <div class="card-header">
+        <span class="machine-name">🖥️ ${m.machineName}</span>
+        <span class="badge ${isOnline ? 'online' : 'offline'}">${isOnline ? 'ONLINE' : 'OFFLINE'}</span>
+      </div>
+      <div class="timestamp">Last seen: ${timeStr} (${Math.round(secAgo)}s ago)</div>
+      <div class="com-row">📡 ${comHtml}</div>
+      <details>
+        <summary>🔌 USB Devices (${usbCount})</summary>
+        <div class="device-list">${usbHtml}</div>
+      </details>
+      <details${evCount > 0 ? ' open' : ''}>
+        <summary>⚠️ Recent Events (${evCount})</summary>
+        <div class="event-list">${evHtml}</div>
+      </details>
+    </div>`;
+  });
+
+  if (!html) {
+    html = `<div style="color:#555;grid-column:1/-1;text-align:center;padding:40px">ไม่พบเครื่องที่ตรงกัน</div>`;
+  }
+
+  const savedScroll = window.scrollY;
+  document.getElementById('grid').innerHTML = html;
+  document.getElementById('count-label').textContent =
+    visible.length < allMachines.length
+      ? `แสดง ${visible.length} จาก ${allMachines.length} เครื่อง`
+      : `${allMachines.length} เครื่อง`;
+  window.scrollTo(0, savedScroll);
+}
+
+async function refresh() {
+  let data;
+  try {
+    const res = await fetch('/api/status');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch (err) {
+    document.getElementById('grid').innerHTML =
+      `<div style="color:#ff4757;grid-column:1/-1">⚠️ Cannot reach server: ${err.message}</div>`;
+    return;
+  }
+
+  allMachines = Object.values(data);
+
+  // Online first, then alphabetical
+  const now = Date.now();
+  allMachines.sort((a, b) => {
+    const aOn = (now - new Date(a.timestamp)) / 1000 < OFFLINE_THRESHOLD;
+    const bOn = (now - new Date(b.timestamp)) / 1000 < OFFLINE_THRESHOLD;
+    if (aOn !== bOn) return aOn ? -1 : 1;
+    return a.machineName.localeCompare(b.machineName);
+  });
+
+  let onlineCount = 0, warnCount = 0;
+  allMachines.forEach(m => {
+    if ((now - new Date(m.timestamp)) / 1000 < OFFLINE_THRESHOLD) onlineCount++;
+    if ((m.recentEvents || []).some(e => e.level === 'Warning' || e.level === 'Error')) warnCount++;
+  });
+
+  document.getElementById('total').textContent    = allMachines.length;
+  document.getElementById('online').textContent   = onlineCount;
+  document.getElementById('offline').textContent  = allMachines.length - onlineCount;
+  document.getElementById('warnings').textContent = warnCount;
+
+  renderGrid();
+}
+
+let autoRefresh = true;
+let refreshTimer = setInterval(refresh, 10000);
+
+function toggleRefresh() {
+  autoRefresh = !autoRefresh;
+  const btn = document.getElementById('btn-refresh');
+  if (autoRefresh) {
+    refreshTimer = setInterval(refresh, 10000);
+    btn.textContent = '⟳ Auto ON';
+    btn.classList.remove('paused');
+  } else {
+    clearInterval(refreshTimer);
+    btn.textContent = '⏸ Auto OFF';
+    btn.classList.add('paused');
+  }
+}
+
+refresh();
+</script>
+</body>
+</html>
